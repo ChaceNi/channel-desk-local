@@ -80,10 +80,14 @@ export function productRows(result:unknown):ProductRow[] {
  return [...combined.values()];
 }
 export function productSearchRows(result:unknown):ProductSearchRow[] {
- return analyticsRows(result).map(row=>{
+ const rows=analyticsRows(result);
+ const titlesBySku=new Map<string,string>();
+ for(const row of rows){const sku=String(row.product_variant_sku_at_time_of_sale??row.product_variant_sku??'');if(sku&&row.product_title)titlesBySku.set(sku,String(row.product_title))}
+ return rows.map(row=>{
   const units=Number(row.net_items_sold??0),sales=Number(row.net_sales??0);
-  if(!row.product_title||!Number.isFinite(units)||!Number.isFinite(sales))throw new Error('产品搜索结果包含无效字段。');
-  return {title:String(row.product_title),sku:String(row.product_variant_sku_at_time_of_sale??row.product_variant_sku??''),units,sales};
+  if(!Number.isFinite(units)||!Number.isFinite(sales))throw new Error('产品搜索结果包含无效字段。');
+  const sku=String(row.product_variant_sku_at_time_of_sale??row.product_variant_sku??'');
+  return {title:String(row.product_title||titlesBySku.get(sku)||'未命名商品'),sku,units,sales};
  });
 }
 export function productTrendRows(result:unknown):ProductTrendRow[] {
