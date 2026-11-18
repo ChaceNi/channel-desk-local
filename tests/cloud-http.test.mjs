@@ -15,6 +15,7 @@ for(const deploymentMode of ['azure','production'])test(deploymentMode+' HTTP bo
   assert.equal((await request('/api/auth/session',{headers:{'X-Forwarded-Proto':'http'}})).status,403);
   const s=await request('/api/auth/session');assert.equal(JSON.parse(s.text).authMode,'shopify');assert.equal(JSON.parse(s.text).accessPolicy,'reporting_staff_any_store');assert.equal(JSON.parse(s.text).authenticated,false);assert.ok(!s.text.includes('test-only-secret'));
   assert.equal((await request('/api/dashboard',{method:'POST',headers:{Origin:'https://dashboard.example.com','Content-Type':'application/json'},body:'{}'})).status,401);
+  assert.equal((await request('/api/orders/export',{method:'POST',headers:{Origin:'https://dashboard.example.com','Content-Type':'application/json'},body:'{}'})).status,401);
   for(const route of ['/setup','/api/local/settings','/api/local/verify'])assert.equal((await request(route)).status,403);
   assert.equal((await request('/api/auth/login',{method:'POST',headers:{Origin:'https://dashboard.example.com','Content-Type':'application/json'},body:'{}'})).status,405);
   assert.equal((await request('/api/auth/logout',{method:'POST',headers:{Origin:'https://evil.example.com','Content-Type':'application/json'},body:'{}'})).status,403);

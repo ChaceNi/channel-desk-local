@@ -1087,6 +1087,7 @@ function ProductAnalysisPanel({
 export default function Dashboard() {
   const { canManageSettings, cloud, logout } = useLocalAccess();
   const [connectionBusy, setConnectionBusy] = useState(false);
+  const [orderExportBusy, setOrderExportBusy] = useState(false);
 
   const [storeScope, setStoreScope] = useState<SingleStoreScope>("all");
   const [platform, setPlatform] = useState<Platform>("all");
@@ -1169,7 +1170,7 @@ export default function Dashboard() {
           rows
             .filter(
               (x) =>
-                x.shop_id === stores[0].shopId && x.platform === "unassigned",
+                x.shop_id === stores[0].shopId && x.platform === "unassigned" && x.sales_channel !== "未标记销售渠道",
             )
             .map((x) => x.sales_channel),
         ),
@@ -1705,6 +1706,31 @@ export default function Dashboard() {
     URL.revokeObjectURL(url);
     setToast("已导出当前平台与日期范围的数据");
   }
+  async function downloadOrders() {
+    if (!data || busy || orderExportBusy || data.mode !== "live") return;
+    const selectedRange = { ...data.range };
+    const selectedScope = storeScope, selectedPlatform = platform;
+    setOrderExportBusy(true);
+    setToast("正在读取订单，订单较多时可能需要几分钟…");
+    try {
+      const response = await fetch("/api/orders/export", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...selectedRange, storeIds: storeIds(selectedScope), platform: selectedPlatform }),
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.message || "订单导出失败，请稍后重试。");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url;
+      a.download = `channel-desk-orders-${selectedScope}-${selectedPlatform}-${selectedRange.start}-${selectedRange.end}.csv`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const missing = Number(response.headers.get("X-Missing-Email-Count") || 0);
+      setToast(`已导出 ${response.headers.get("X-Order-Count") || 0} 笔订单${missing ? `，${missing} 笔未提供或未同步邮箱` : ""}。按订单创建日期筛选，金额含税运费，与销售报表口径可能不同。`);
+    } catch (e) { setToast(e instanceof Error ? e.message : "订单导出失败，请稍后重试。"); }
+    finally { setOrderExportBusy(false); }
+  }
   function nav(v: View) {
     setView(v);
     setMenu(false);
@@ -1849,6 +1875,13 @@ export default function Dashboard() {
                     : "直接读取 Shopify，用真实的平台属性还原销售来源。"}
               </p>
             </div>
+            <div className="export-actions">
+            <button className="button export" onClick={downloadOrders}
+              disabled={!data || busy || orderExportBusy || data.mode !== "live"}
+              title="按当前店铺、平台及创建日期导出最近60天订单，含金额和邮箱；当前看板访问者均可使用">
+              {orderExportBusy ? <LoaderCircle className="spin" size={15} /> : <Download size={15} />}
+              {orderExportBusy ? "正在导出订单…" : "导出订单"}
+            </button>
             <button
               className="button export"
               onClick={csv}
@@ -1857,6 +1890,7 @@ export default function Dashboard() {
               <Download size={15} />
               导出报表
             </button>
+            </div>
           </div>
           <div
             className="store-switcher"

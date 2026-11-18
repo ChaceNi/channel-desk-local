@@ -5,6 +5,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ROOT,saveStore,publicConfig} from './config.mjs';
 import {verifyStore} from './shopify.mjs';
+import {exportOrders,OrderExportError} from './order-export.mjs';
+let orderExportBusy=false;
 import {POST} from './report-route.js';
 import {createAccessControl,readAccess} from './auth.mjs';
 import {lanInterfaces,allowedPeer,allowedHost,localOwnerRequest} from './network.mjs';
@@ -44,6 +46,13 @@ export function createServer(port,{access=sharedAccess,interfaces=lanInterfaces(
    if(url.pathname==='/api/auth/logout'){res.setHeader('Set-Cookie',access.logout(req));return send(200,{ok:true});}
    if(url.pathname==='/api/local/settings'){await saveStore(input);return send(200,{ok:true,stores:await publicConfig()});}
    if(url.pathname==='/api/local/verify'){const shop=await verifyStore(input.storeId);return send(200,{ok:true,shop});}
+   if(url.pathname==='/api/orders/export'){
+    if(orderExportBusy)return send(429,{message:'已有订单正在导出，请稍后再试。'});
+    orderExportBusy=true;
+    try{const result=await exportOrders(input);res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="channel-desk-orders.csv"','X-Order-Count':String(result.count),'X-Missing-Email-Count':String(result.missing)});return res.end(result.csv);}
+    catch(error){return send(400,{message:error instanceof OrderExportError?error.message:'订单导出失败，请稍后重试；未生成不完整文件。'});}
+    finally{orderExportBusy=false;}
+   }
    if(url.pathname==='/api/dashboard'){const response=await POST(new Request(origin+url.pathname,{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(input)}));res.writeHead(response.status,{'Content-Type':'application/json'});return res.end(await response.text());}
    return send(404,{message:'接口不存在。'});
   }

@@ -39,9 +39,11 @@ export function tableRows(result:unknown):{rows:Row[];shop:{name:string;currency
  const cols=report.tableData.columns.map(c=>c.name);
  const rows=report.tableData.rows.map(raw=>{
    const obj=(Array.isArray(raw)?Object.fromEntries(cols.map((c,i)=>[c,raw[i]])):raw) as Record<string,unknown>;
-   if(!obj.day||!obj.sales_channel)throw new Error('报表缺少日期或渠道。');
+   if(!obj.day||!Object.prototype.hasOwnProperty.call(obj,'sales_channel'))throw new Error('报表缺少日期或渠道。');
+   const channel=typeof obj.sales_channel==='string'?obj.sales_channel.trim():'';
+   if(obj.sales_channel!=null&&typeof obj.sales_channel!=='string')throw new Error('报表渠道格式无效。');
    const values=Object.fromEntries(keys.map(k=>{const n=Number(obj[k]??0);if(!Number.isFinite(n))throw new Error('报表包含无效数值。');return[k,n]})) as Metrics;
-   return {...values,day:String(obj.day).slice(0,10),sales_channel:String(obj.sales_channel),shop_id:String(obj.shop_id||''),shop_name:String(obj.shop_name||''),order_id:obj.order_id?String(obj.order_id):undefined,platform:directPlatform(String(obj.sales_channel))};
+   return {...values,day:String(obj.day).slice(0,10),sales_channel:channel||'未标记销售渠道',shop_id:String(obj.shop_id||''),shop_name:String(obj.shop_name||''),order_id:obj.order_id?String(obj.order_id):undefined,platform:channel?directPlatform(channel):'unassigned'};
  });
  if(rows.length>=20000)throw new Error('报表达到读取上限，请缩短日期范围后重试。');
  return {rows,shop:outer.data.shop};
