@@ -22,6 +22,7 @@ test('HTTP gate protects reports; LAN readers cannot inspect or modify Shopify c
  try{
   assert.equal((await request('/api/dashboard',{method:'POST',body:{kind:'daily'},origin:'http://127.0.0.1:5201'})).status,401);
   assert.equal((await request('/api/local/settings')).status,401);
+  assert.equal((await request('/api/new-products',{method:'POST',body:{},origin:'http://127.0.0.1:5201'})).status,401);
   assert.equal((await request('/api/orders/export',{method:'POST',body:{},origin:'http://127.0.0.1:5201'})).status,401);
   assert.equal((await request('/api/auth/login',{method:'POST',body:{password:fakePassword}})).status,403);
   assert.equal((await request('/api/auth/login',{method:'POST',body:{password:fakePassword},origin:'https://evil.test'})).status,403);

@@ -1,3 +1,4 @@
+import NewProducts from "./NewProducts";
 import { useLocalAccess } from "./Access";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -84,7 +85,7 @@ type Loaded = {
   warnings: string[];
   mode: "live" | "demo";
 };
-type View = "overview" | "compare" | "sources";
+type View = "overview" | "compare" | "sources" | "new-products";
 type ProductSortMetric = "units" | "sales";
 type SortDirection = "desc" | "asc";
 const today = () =>
@@ -1774,6 +1775,7 @@ export default function Dashboard() {
             <BarChart3 size={18} />
             渠道对比
           </button>
+          <button className={view === "new-products" ? "active" : ""} onClick={() => nav("new-products")}><Sparkles size={18} />新品看板</button>
           <button
             className={view === "sources" ? "active" : ""}
             onClick={() => nav("sources")}
@@ -1823,7 +1825,7 @@ export default function Dashboard() {
             <span>工作空间</span>
             <ChevronRight size={13} />
             <strong>
-              {view === "overview"
+              {view === "new-products" ? "新品看板" : view === "overview"
                 ? "销售概览"
                 : view === "compare"
                   ? "渠道对比"
@@ -1855,6 +1857,7 @@ export default function Dashboard() {
           </div>
         </header>
         <main>
+          {view === "new-products" ? <NewProducts /> : <>
           <div className="title-row">
             <div>
               <div className="eyebrow">
@@ -3326,6 +3329,7 @@ export default function Dashboard() {
               </button>
             </span>
           </footer>
+          </>}
         </main>
       </div>
       {toast && (

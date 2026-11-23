@@ -5,6 +5,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ROOT,saveStore,publicConfig} from './config.mjs';
 import {verifyStore} from './shopify.mjs';
+import {getNewProducts,NewProductsError} from './new-products.mjs';
+let newProductsBusy=false;
 import {exportOrders,OrderExportError} from './order-export.mjs';
 let orderExportBusy=false;
 import {POST} from './report-route.js';
@@ -46,6 +48,13 @@ export function createServer(port,{access=sharedAccess,interfaces=lanInterfaces(
    if(url.pathname==='/api/auth/logout'){res.setHeader('Set-Cookie',access.logout(req));return send(200,{ok:true});}
    if(url.pathname==='/api/local/settings'){await saveStore(input);return send(200,{ok:true,stores:await publicConfig()});}
    if(url.pathname==='/api/local/verify'){const shop=await verifyStore(input.storeId);return send(200,{ok:true,shop});}
+   if(url.pathname==='/api/new-products'){
+    if(newProductsBusy)return send(429,{message:'新品看板正在读取，请稍后再试。'});
+    newProductsBusy=true;
+    try{return send(200,await getNewProducts(input));}
+    catch(error){return send(400,{message:error instanceof NewProductsError?error.message:'新品看板读取失败，请稍后重试。'});}
+    finally{newProductsBusy=false;}
+   }
    if(url.pathname==='/api/orders/export'){
     if(orderExportBusy)return send(429,{message:'已有订单正在导出，请稍后再试。'});
     orderExportBusy=true;
