@@ -34,6 +34,8 @@ git push origin v1.2.2
 
 可选 GitHub 网页发布：按部署说明配置专用 SSH 凭据和已核实的主机公钥，Actions → **Deploy server**，工作流选 main，release_ref 填 main、标签或 main 历史中的提交，勾选发布确认后运行。Shopify Secret 仅保存在服务器，不填入 GitHub。
 
+推送 main 自动发布：完成 [ECS 自动部署配置](ECS-AUTO-DEPLOY.md) 后，将仓库 Actions Variable `SERVER_AUTO_DEPLOY` 设为 `true`。每次推送会先测试并打包，再通过固定 SSH 主机公钥连接 ECS，部署此次推送的精确提交；测试失败不会部署。删除该变量或改为 `false` 可暂停自动部署，手动发布保留。标签与 PR 不触发服务器自动部署。
+
 ## 回滚与核验
 
 服务器执行 `python3 deploy/server/manage.py rollback` 回到上一镜像，或发布已验证的历史标签。保留旧镜像、发布目录和管理状态；回滚不回退运行密钥，重启后用户需重新登录。

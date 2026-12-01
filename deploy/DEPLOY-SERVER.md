@@ -119,12 +119,15 @@ Repository Variables：
 - SERVER_PROXY_MODE：caddy 或 external。
 - SERVER_SSH_PORT：默认 22。
 - SERVER_APP_PORT：默认 5188。
+- SERVER_AUTO_DEPLOY：只有设为字符串 `true` 时，推送 main 才会自动部署；默认不启用。首次配置和专用 SSH 密钥步骤见 [ECS-AUTO-DEPLOY.md](ECS-AUTO-DEPLOY.md)。
 
 自动发布路径仅支持字母、数字、点、下划线、短横线和斜线，不支持空格或 .. 路径段。
 
 不向 GitHub 填写 Shopify Secret。SSH 部署权限本身属于高信任权限，部署账号需要能运行 Docker；限制仓库写入和发布权限。
 
 Actions → Deploy server → Use workflow from 选 main → release_ref 选 main 或已发布的 v1.2.2/后续标签 → 勾选确认 → Run workflow。工作流仅部署 main 历史中的提交，严格校验 SSH 主机，不会自动跳过主机校验。
+
+启用 SERVER_AUTO_DEPLOY 后，push main 也会运行这个工作流：测试、打包、容器 smoke 检查全部通过才进入 SSH 部署，版本固定为该次 push 的 commit。部署成功后更新 SERVER_DEPLOY_ROOT/current；失败不会自动回滚，按管理脚本的状态检查并执行 rollback。并发发布串行执行，运行中的发布不会因为新 push 被取消。
 
 服务器如果仅能从公司内网访问，GitHub 托管 Runner 无法直接 SSH；可先手动部署，或由公司配置内网 Runner/安全网络，不要为此关闭 SSH 校验或随意开放管理入口。
 

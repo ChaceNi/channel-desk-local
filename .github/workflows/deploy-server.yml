@@ -1,5 +1,7 @@
 name: Deploy server
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_ref:
@@ -19,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_production
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.SERVER_AUTO_DEPLOY == 'true') || (github.event_name == 'workflow_dispatch' && inputs.confirm_production))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -27,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.release_ref }}
+          ref: ${{ github.event_name == 'push' && github.sha || inputs.release_ref }}
           fetch-depth: 0
           persist-credentials: false
       - id: revision
@@ -106,4 +108,4 @@ jobs:
           ssh_options=(-i "$HOME/.ssh/channel_desk" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes)
           ssh "${ssh_options[@]}" -p "$SERVER_PORT" "$SERVER_USER@$SERVER_HOST" "mkdir -p -- '$destination'"
           scp "${ssh_options[@]}" -P "$SERVER_PORT" release/channel-desk-server.zip "$SERVER_USER@$SERVER_HOST:$destination/package.zip"
-          ssh "${ssh_options[@]}" -p "$SERVER_PORT" "$SERVER_USER@$SERVER_HOST" "unzip -q '$destination/package.zip' -d '$destination/app' && python3 '$destination/app/deploy/server/manage.py' deploy --config '$CONFIG_FILE' --proxy '$PROXY_MODE' --port '$APP_PORT'"
+          ssh "${ssh_options[@]}" -p "$SERVER_PORT" "$SERVER_USER@$SERVER_HOST" "unzip -q '$destination/package.zip' -d '$destination/app' && python3 '$destination/app/deploy/server/manage.py' deploy --config '$CONFIG_FILE' --proxy '$PROXY_MODE' --port '$APP_PORT' && ln -sfn '$destination/app' '$DEPLOY_ROOT/current'"
