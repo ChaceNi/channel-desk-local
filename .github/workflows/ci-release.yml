@@ -30,7 +30,7 @@ jobs:
       - name: Build and smoke-test ordinary server image
         run: |
           docker build --build-arg BUILD_COMMIT="$(git rev-parse HEAD)" --build-arg BUILD_DIRTY=false -t channel-desk:ci .
-          bash deploy/server/smoke-container.sh channel-desk:ci
+          EXPECTED_COMMIT="$(git rev-parse HEAD)" bash deploy/server/smoke-container.sh channel-desk:ci
           docker run --rm -e CHANNEL_DESK_DOMAIN=ci.example.com -v "$PWD/deploy/server/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.8-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: Validate release tag
         if: startsWith(github.ref, 'refs/tags/')

@@ -131,6 +131,37 @@ export function reconcile(daily:Row[],detail:Row[],metadata:Map<string,OrderMeta
 export function shiftDay(day:string,delta:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)}
 export function dates(start:string,end:string){const out:string[]=[];for(let d=start;d<=end;d=shiftDay(d,1))out.push(d);return out}
 
+export const DEFAULT_REPORT_TIME_ZONE='America/Chicago';
+export type DatePreset='today'|'yesterday'|'7'|'14'|'30';
+export type DateRange={start:string;end:string};
+export function shopDay(timeZone:string,now:Date=new Date()):string {
+ const parts=new Intl.DateTimeFormat('en-US',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ const part=(name:string)=>parts.find(p=>p.type===name)!.value;
+ return `${part('year')}-${part('month')}-${part('day')}`;
+}
+export function shopifyPresetRange(preset:DatePreset,timeZone:string,includeToday=true,now:Date=new Date()):DateRange {
+ const current=shopDay(timeZone,now);
+ if(preset==='today')return {start:current,end:current};
+ if(preset==='yesterday'){const day=shiftDay(current,-1);return {start:day,end:day};}
+ // Match the Shopify Analytics rolling picker: N completed days plus the
+ // current in-progress day when Include current period is enabled.
+ return {start:shiftDay(current,-Number(preset)),end:includeToday?current:shiftDay(current,-1)};
+}
+export function previousDateRange(range:DateRange):DateRange {
+ const length=dates(range.start,range.end).length;
+ return {start:shiftDay(range.start,-length),end:shiftDay(range.start,-1)};
+}
+export type ReportCalendarContext={timeZone:string;currencyCode:string;now:string};
+export async function loadReportCalendar(storeIds:string[],signal?:AbortSignal):Promise<ReportCalendarContext> {
+ const response=await fetch('/api/dashboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'context',storeIds}),signal});
+ const value=await response.json();
+ if(!response.ok||value.status!=='success')throw Error(value.message||'无法读取店铺报表时区。');
+ const context=value.result?.structuredContent;
+ if(!context||typeof context.timeZone!=='string'||!Number.isFinite(Date.parse(context.now)))throw Error('店铺报表时区响应无效。');
+ shopDay(context.timeZone,new Date(context.now));
+ return context;
+}
+
 export function reportWarnings(value:unknown):string[]{
  const warnings=(value as {dashboardWarnings?:unknown}|null)?.dashboardWarnings;
  return Array.isArray(warnings)?warnings.filter((item):item is string=>typeof item==='string'):[];

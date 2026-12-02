@@ -2,6 +2,7 @@
 """Publish only approved source/runtime trees; never traverse private data or Git history."""
 from pathlib import Path
 import json, hashlib, zipfile, re
+from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'release'
 SOURCE_DIRS = ['src','server','lib','scripts','tests','deploy']
@@ -20,7 +21,9 @@ def archive(name, entries):
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:
         for filename,data in sorted(entries.items()):
             guard(filename,data)
-            info=zipfile.ZipInfo(filename)
+            # BuildKit may reuse transferred files with unchanged size/mtime. Do not
+            # give every release the ZipInfo default timestamp of 1980-01-01.
+            info=zipfile.ZipInfo(filename, date_time=datetime.now(timezone.utc).timetuple()[:6])
             info.create_system=3
             info.compress_type=zipfile.ZIP_DEFLATED
             info.external_attr=(0o100755 if filename.endswith('.command') else 0o100644)<<16

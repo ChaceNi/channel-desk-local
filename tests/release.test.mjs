@@ -26,6 +26,8 @@ with zipfile.ZipFile(root/'release/channel-desk-server.zip') as runtime:
  package=json.loads(runtime.read('package.json'))
  assert 'devDependencies' not in package and package['scripts']=={'start':'node server/index.mjs'}
  assert json.loads(runtime.read('release-info.json'))['version']==manifest['version']
+ assert json.loads(runtime.read('release-info.json'))['commit']==manifest['commit']
+ assert runtime.getinfo('release-info.json').date_time[0]>=2026
  assert 'server/release-info.mjs' in runtime.namelist()
  assert not any(name.startswith(('.github/','.private/','src/')) for name in runtime.namelist())
  assert 'Dockerfile' in runtime.namelist() and 'compose.yaml' in runtime.namelist()

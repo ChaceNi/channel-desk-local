@@ -49,3 +49,7 @@ python3 deploy/server/manage.py deploy --proxy external --port 5188
 需重新创建应用容器以加载原子更新后的只读挂载配置；只重启旧容器可能仍读取旧文件。重新部署后旧会话全部失效，HTTPS 代理不需要重启。不要将运行配置加入 Git，也不要通过网页公开修改 Shopify 凭据。
 
 回滚到旧的 Shopify 登录版本时，旧镜像会恢复旧登录机制；运行配置中新加的密码哈希不妨碍旧版本读取应用凭据。
+
+## 镜像版本核验
+
+发布包不再使用 ZIP 默认的 1980 年文件时间戳，避免构建器文件同步缓存误用同大小旧文件。CI 容器检查会核对真实 release.commit。App health/revision check failed 时，若容器健康但 commit 不匹配，不要跳过版本验证；比较发布包、镜像与容器版本后重新构建。

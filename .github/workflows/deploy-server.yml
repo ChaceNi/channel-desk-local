@@ -45,7 +45,7 @@ jobs:
       - name: Build and test the server image
         run: |
           docker build --build-arg BUILD_COMMIT="$(git rev-parse HEAD)" --build-arg BUILD_DIRTY=false -t channel-desk:ci .
-          bash deploy/server/smoke-container.sh channel-desk:ci
+          EXPECTED_COMMIT="$(git rev-parse HEAD)" bash deploy/server/smoke-container.sh channel-desk:ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-package

@@ -1,6 +1,6 @@
 const connectorResponse=(result:unknown)=>Response.json(result);
 import { ANALYTICS_QUERY, ATTRIBUTION_QUERY, ENGAGEMENT_QUERY, METRICS, PRODUCTS_QUERY } from '../lib/queries.js';
-import { invokeReports } from './shopify.mjs';
+import { invokeReports, reportCalendar } from './shopify.mjs';
 const STORE_IDS = ['65380483281','66814050502'] as const;
 const LAKESIDE_ID = STORE_IDS[0];
 const reply = (value: unknown, status = 200) => Response.json(value, { status, headers: {'Cache-Control':'private, no-store'} });
@@ -9,8 +9,9 @@ export async function POST(request:Request) {
   if (!origin || origin !== new URL(request.url).origin) return reply({status:'invalid_request',message:'请求来源无效。'},403);
   try {
     const body = await request.json() as Record<string, unknown>;
-    const kinds=['attribution','daily','detail','engagement','revenueSources','products','productSearch','productTrend','productOrders'];
+    const kinds=['context','attribution','daily','detail','engagement','revenueSources','products','productSearch','productTrend','productOrders'];
     if(!kinds.includes(String(body.kind)))return reply({status:'invalid_request',message:'不支持的查询。'},400);
+    if(body.kind==='context')return reply({status:'success',result:{structuredContent:await reportCalendar(body.storeIds===undefined?STORE_IDS:body.storeIds),content:[]}});
     const invoke=invokeReports;
     let query:string; let variables:Record<string, string|string[]>;
     // Attribution IDs come from Lakeside's connector orders. Analytics branches

@@ -27,3 +27,14 @@ export async function invokeReports(ids, query, variables, dependencies = { read
   } catch (e) { return failure(e.message); }
 }
 export async function verifyStore(id) { const identity = await graphql(id, SHOP_QUERY); const probe = 'query VerifyReportAccess($query: String!) { shop { id name currencyCode ianaTimezone } shopifyqlQuery(query: $query) { parseErrors tableData { columns { name dataType } rows } } }'; const report = await graphql(id, probe, { query: 'FROM sales SHOW total_sales, orders SINCE yesterday UNTIL yesterday LIMIT 10' }); if (report.data?.shopifyqlQuery?.parseErrors?.length) throw Error(report.data.shopifyqlQuery.parseErrors.join('；')); if (!report.data?.shopifyqlQuery?.tableData) throw Error('报表权限尚未验证。'); return identity.data.shop; }
+
+export async function reportCalendar(ids,{readConfig:read=readConfig,graphql:query=graphql,now=()=>new Date()}={}) {
+ if(!Array.isArray(ids)||!ids.length||ids.length>2||new Set(ids).size!==ids.length||ids.some(id=>!definitions.some(d=>d.id===id)))throw Error('店铺选择无效。');
+ const config=await read();
+ const shops=await Promise.all(ids.map(async id=>{if(!config[id])throw Error('所选店铺尚未授权。');return (await query(id,SHOP_QUERY,{},undefined,config)).data.shop;}));
+ if(shops.some(s=>s.ianaTimezone!==shops[0].ianaTimezone))throw Error('两店报表时区不一致，请分别查看，避免日期错位。');
+ if(shops.some(s=>s.currencyCode!==shops[0].currencyCode))throw Error('两店币种不一致，请分别查看。');
+ if(typeof shops[0].ianaTimezone!=='string'||!shops[0].ianaTimezone)throw Error('Shopify 未返回有效的店铺时区。');
+ new Intl.DateTimeFormat('en-US',{timeZone:shops[0].ianaTimezone}).format(now());
+ return {timeZone:shops[0].ianaTimezone,currencyCode:shops[0].currencyCode,now:now().toISOString()};
+}

@@ -31,6 +31,12 @@ import {
 } from "lucide-react";
 import {
   add,
+  shopDay,
+  shopifyPresetRange,
+  previousDateRange,
+  loadReportCalendar,
+  DEFAULT_REPORT_TIME_ZONE,
+  type DatePreset,
   classify,
   dates,
   directPlatform,
@@ -88,23 +94,14 @@ type Loaded = {
 type View = "overview" | "compare" | "sources" | "new-products";
 type ProductSortMetric = "units" | "sales";
 type SortDirection = "desc" | "asc";
-const today = () =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Chicago",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+const today = (timeZone=DEFAULT_REPORT_TIME_ZONE) => shopDay(timeZone);
 const initialRange = (): Range => {
   const day = today();
   return { start: day, end: day };
 };
 const rangeLabel = (r: Range) =>
   r.start.replaceAll("-", ".") + " — " + r.end.replaceAll("-", ".");
-const previousRange = (r: Range): Range => {
-  const n = dates(r.start, r.end).length;
-  return { start: shiftDay(r.start, -n), end: shiftDay(r.start, -1) };
-};
+const previousRange = previousDateRange;
 const nameOf = (p: Platform) => platforms.find((x) => x.id === p)?.name || p;
 const sessionChannelName = (name: string) =>
   name === "direct"
@@ -293,23 +290,22 @@ type ProductSuggestion = {
   units: number;
   sales: number;
 };
-function productPresetRange(preset: Exclude<AnalysisPreset, "custom">): Range {
-  const current = today(),
-    end = preset === "yesterday" ? shiftDay(current, -1) : current;
-  const lookback = preset === "7" ? 6 : preset === "30" ? 29 : 0;
-  const start = preset === "yesterday" ? end : shiftDay(current, -lookback);
-  return { start, end };
+function productPresetRange(preset: Exclude<AnalysisPreset, "custom">,timeZone:string): Range {
+  return shopifyPresetRange(preset,timeZone,true);
 }
 function ProductAnalysisPanel({
   scope,
   currencyCode,
+  timeZone,
 }: {
   scope: StoreScope;
   currencyCode: string;
+  timeZone: string;
 }) {
   const [scopeWarning, setScopeWarning] = useState("");
   const [preset, setPreset] = useState<AnalysisPreset>("today");
   const [range, setRange] = useState<Range>(initialRange);
+  useEffect(()=>{if(preset!=="custom")setRange(productPresetRange(preset,timeZone));},[timeZone]);
   const [search, setSearch] = useState("");
   const [matches, setMatches] = useState<ProductSuggestion[]>([]);
   const [selected, setSelected] = useState("");
@@ -343,7 +339,7 @@ function ProductAnalysisPanel({
     !!range.end &&
     range.start <= range.end &&
     dates(range.start, range.end).length <= 62 &&
-    range.end <= today();
+    range.end <= today(timeZone);
   async function query(
     args: Record<string, unknown>,
     signal: AbortSignal,
@@ -517,7 +513,7 @@ function ProductAnalysisPanel({
   }
   function changePreset(value: AnalysisPreset) {
     setPreset(value);
-    if (value !== "custom") setRange(productPresetRange(value));
+    if (value !== "custom") setRange(productPresetRange(value,timeZone));
   }
   function changeCustomRange(part: "start" | "end", value: string) {
     setRange((r) => ({ ...r, [part]: value }));
@@ -686,7 +682,7 @@ function ProductAnalysisPanel({
               <input
                 type="date"
                 value={range.start}
-                max={today()}
+                max={today(timeZone)}
                 onChange={(event) =>
                   changeCustomRange("start", event.target.value)
                 }
@@ -697,7 +693,7 @@ function ProductAnalysisPanel({
               <input
                 type="date"
                 value={range.end}
-                max={today()}
+                max={today(timeZone)}
                 onChange={(event) =>
                   changeCustomRange("end", event.target.value)
                 }
@@ -1094,7 +1090,9 @@ export default function Dashboard() {
   const [platform, setPlatform] = useState<Platform>("all");
   const [view, setView] = useState<View>("overview");
   const [range, setRange] = useState<Range>(initialRange);
-  const [preset, setPreset] = useState("today");
+  const [preset, setPreset] = useState<DatePreset|"custom">("today");
+  const [includeToday,setIncludeToday]=useState(true);
+  const [timeZone,setTimeZone]=useState(DEFAULT_REPORT_TIME_ZONE);
   const [topSortMetric, setTopSortMetric] =
     useState<ProductSortMetric>("units");
   const [topSortDirection, setTopSortDirection] =
@@ -1119,7 +1117,7 @@ export default function Dashboard() {
   const [toast, setToast] = useState("");
   const active = useRef<AbortController | null>(null);
   const latest = useRef(0);
-  async function load(r: Range, scope: StoreScope = storeScope) {
+  async function load(r: Range, scope: StoreScope = storeScope, dateOptions={preset,includeToday}) {
     const ticket = ++latest.current;
     active.current?.abort();
     const controller = new AbortController();
@@ -1128,7 +1126,7 @@ export default function Dashboard() {
     setData(null);
     setError("");
     setSignIn("");
-    setProgress("读取 Shopify 销售报表");
+    setProgress("读取店铺时区与销售报表");
     const scopeWarnings = new Set<string>();
     async function call(args: Record<string, unknown>) {
       const response = await fetch("/api/dashboard", {
@@ -1154,8 +1152,15 @@ export default function Dashboard() {
       return payload;
     }
     try {
-      const prev = previousRange(r);
       const ids = storeIds(scope);
+      const calendar=await loadReportCalendar(ids,controller.signal);
+      if(ticket!==latest.current||controller.signal.aborted)return;
+      setTimeZone(calendar.timeZone);
+      if(dateOptions.preset!=="custom"){
+        r=shopifyPresetRange(dateOptions.preset,calendar.timeZone,dateOptions.includeToday,new Date(calendar.now));
+        setRange(r);
+      }
+      const prev = previousRange(r);
       const daily = tableRows(
         await call({
           kind: "daily",
@@ -1335,13 +1340,13 @@ export default function Dashboard() {
       return () => clearTimeout(t);
     }
   }, [toast]);
-  function changeRange(r: Range) {
+  function changeRange(r: Range, nextPreset:DatePreset|"custom"="custom", nextIncludeToday=includeToday) {
     setRange(r);
     setHover(null);
     if (data?.mode === "demo") {
       setData(demoData(r, storeScope));
       setError("");
-    } else void load(r);
+    } else void load(r,storeScope,{preset:nextPreset,includeToday:nextIncludeToday});
   }
   function changeStore(scope: StoreScope) {
     setStoreScope(scope);
@@ -1997,18 +2002,10 @@ export default function Dashboard() {
                       <button
                         key={key}
                         onClick={() => {
-                          const end = shiftDay(
-                            today(),
-                            key === "today" ? 0 : key === "yesterday" ? -1 : -1,
-                          );
-                          const start =
-                            key === "today"
-                              ? end
-                              : key === "yesterday"
-                                ? end
-                                : shiftDay(end, 1 - Number(key));
-                          setPreset(key);
-                          changeRange({ start, end });
+                          const next=key as DatePreset;
+                          const chosen=shopifyPresetRange(next,timeZone,includeToday);
+                          setPreset(next);
+                          changeRange(chosen,next);
                           setDateOpen(false);
                         }}
                       >
@@ -2016,6 +2013,13 @@ export default function Dashboard() {
                       </button>
                     ))}
                   </div>
+                  {["7","14","30"].includes(preset)&&<label style={{display:"flex",alignItems:"center",gap:8}}>
+                    <input type="checkbox" checked={includeToday} onChange={event=>{
+                      const include=event.target.checked;setIncludeToday(include);
+                      changeRange(shopifyPresetRange(preset as DatePreset,timeZone,include),preset,include);
+                    }}/>包含今天（进行中）
+                  </label>}
+                  <small>按店铺时区计算；滚动范围为前 N 个完整日，勾选后加上今天。</small>
                   <label>
                     开始日期
                     <input
@@ -2031,7 +2035,7 @@ export default function Dashboard() {
                     <input
                       type="date"
                       value={draft.end}
-                      max={today()}
+                      max={today(timeZone)}
                       onChange={(e) =>
                         setDraft({ ...draft, end: e.target.value })
                       }
@@ -2044,7 +2048,7 @@ export default function Dashboard() {
                       !draft.start ||
                       !draft.end ||
                       draft.start > draft.end ||
-                      draft.end > today() ||
+                      draft.end > today(timeZone) ||
                       dates(draft.start, draft.end).length > 31
                     }
                     onClick={() => {
@@ -2071,7 +2075,7 @@ export default function Dashboard() {
           <div className="range-meta">
             <span>
               {rangeLabel(data?.range || range)}{" "}
-              <span className="muted">· 对比上一周期</span>
+              <span className="muted">· 对比 {rangeLabel(data?.previous||previousRange(range))}{range.end===today(timeZone)?" · 今天数据进行中":""}</span>
             </span>
             <span>
               {data?.shop.currencyCode || "USD"}{" "}
@@ -3152,6 +3156,7 @@ export default function Dashboard() {
                   key={storeScope}
                   scope={storeScope}
                   currencyCode={data?.shop.currencyCode || "USD"}
+                  timeZone={timeZone}
                 />
               }
               <section className="bottom-strip">
@@ -3320,7 +3325,7 @@ export default function Dashboard() {
             </span>
             <span>
               {data
-                ? `最近读取 ${new Date(data.at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`
+                ? `最近读取 ${new Date(data.at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone })}`
                 : "CHANNEL DESK"}
               <span className="footer-divider">|</span>
               <button onClick={() => setInfo(true)}>

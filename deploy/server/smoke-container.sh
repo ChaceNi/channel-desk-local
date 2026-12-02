@@ -19,8 +19,11 @@ for attempt in {1..40}; do
   sleep 1
 done
 curl --silent --fail -H 'Host: ci.example.com' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:$port/api/auth/session" > "$tmp/session.json"
-python3 - "$tmp/session.json" <<'PY'
-import json,sys
+python3 - "$tmp/session.json" "$tmp/health.json" <<'PY'
+import json,sys,os
+health=json.load(open(sys.argv[2]))
+expected=os.environ.get('EXPECTED_COMMIT')
+if expected:assert health['release']['commit']==expected, 'Container release commit mismatch'
 session=json.load(open(sys.argv[1]));assert session['authMode']=='password' and session['authenticated'] is False
 PY
 status=$(curl --silent -o /dev/null -w '%{http_code}' -H 'Host: ci.example.com' -H 'X-Forwarded-Proto: https' -H 'Origin: https://ci.example.com' -H 'Content-Type: application/json' --data '{}' "http://127.0.0.1:$port/api/dashboard")
