@@ -1794,7 +1794,7 @@ export default function Dashboard() {
                 : "仅在本机运行 · 无需数据库"}
               <br />
               {cloud
-                ? "具备报表权限的员工可以访问"
+                ? "持有共享密码的同事可以访问"
                 : "本机直接只读访问 Shopify"}
             </p>
           </div>
@@ -1926,7 +1926,7 @@ export default function Dashboard() {
               {cloud ? "双店销售看板" : "本地双店看板"}
               <small>
                 {cloud
-                  ? "Shopify 员工登录 · 任一店授权可看双店 · 两店分别读取"
+                  ? "共享密码登录 · 可查看和导出双店数据 · 两店分别读取"
                   : "凭据只保存在本机 · 两店分别授权 · 缺少任一店数据时不生成合计"}
               </small>
             </span>

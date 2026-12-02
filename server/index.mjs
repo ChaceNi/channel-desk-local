@@ -12,13 +12,13 @@ let orderExportBusy=false;
 import {POST} from './report-route.js';
 import {createAccessControl,readAccess} from './auth.mjs';
 import {lanInterfaces,allowedPeer,allowedHost,localOwnerRequest} from './network.mjs';
-import {cloudSettings,createCloudAccess} from './cloud.mjs';
+import {cloudSettings,createCloudPasswordAccess} from './cloud.mjs';
 const cloud=['production','azure'].includes(process.env.CHANNEL_DESK_MODE);
 if(process.env.CHANNEL_DESK_MODE&&!['local','production','azure'].includes(process.env.CHANNEL_DESK_MODE))throw Error('CHANNEL_DESK_MODE 无效。');
 // Never let a production deployment silently fall back to unauthenticated local mode.
 if((process.env.WEBSITE_SITE_NAME||process.env.NODE_ENV==='production')&&!cloud)throw Error('正式部署必须显式配置 CHANNEL_DESK_MODE=production（兼容 azure）。');
 const cloudConfig=cloud?cloudSettings():null;
-const sharedAccess=cloud?createCloudAccess():createAccessControl();
+const sharedAccess=cloud?createCloudPasswordAccess():createAccessControl();
 export function createServer(port,{access=sharedAccess,interfaces=lanInterfaces()}={}){const origin=`http://127.0.0.1:${port}`;return http.createServer(async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));};
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
@@ -27,9 +27,8 @@ export function createServer(port,{access=sharedAccess,interfaces=lanInterfaces(
  if(cloud?req.headers.host!==new URL(cloudConfig.origin).host:(!allowedPeer(req.socket.remoteAddress,interfaces)||!allowedHost(req.headers.host,port,interfaces)))return send(403,{message:cloud?'网站域名不匹配。':'仅允许本机及公司同网段访问。'});
  const expectedOrigin=cloud?cloudConfig.origin:`http://${req.headers.host}`;
  if(cloud){res.setHeader('Strict-Transport-Security','max-age=31536000');if(req.headers['x-forwarded-proto']!=='https')return send(403,{message:'正式部署仅允许可信 HTTPS 代理入口。'});}
- const oauthCallback=cloud&&req.method==='GET'&&req.url?.startsWith('/auth/shopify/callback?');
  const landingNavigation=cloud&&req.method==='GET'&&req.headers['sec-fetch-mode']==='navigate'&&['/','/login'].includes(req.url?.split('?')[0]);
- if(!oauthCallback&&!landingNavigation&&((req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))||(req.headers.origin&&req.headers.origin!==expectedOrigin)))return send(403,{message:'禁止跨站访问看板。'});
+ if(!landingNavigation&&((req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))||(req.headers.origin&&req.headers.origin!==expectedOrigin)))return send(403,{message:'禁止跨站访问看板。'});
  const url=new URL(req.url,origin),local=!cloud&&localOwnerRequest(req,port);
  try{
   if(req.method==='GET'&&url.pathname==='/api/health')return send(200,{service:'channel-desk-local',version:2,release:releaseInfo});
@@ -40,7 +39,7 @@ export function createServer(port,{access=sharedAccess,interfaces=lanInterfaces(
   if(req.method==='GET'&&url.pathname==='/api/auth/session')return send(200,auth);
   if((url.pathname.startsWith('/api/local/')||url.pathname==='/setup')&&!local)return send(403,{message:'Shopify 凭据仅允许在服务电脑通过本机地址管理。'});
   if(url.pathname.startsWith('/api/')){
-   if(!['/api/auth/login','/api/auth/logout'].includes(url.pathname)&&!auth.authenticated)return send(401,{status:'login_required',message:cloud?'请先使用获准的 Shopify 员工账号登录。':'请先输入共享访问密码。'});
+   if(!['/api/auth/login','/api/auth/logout'].includes(url.pathname)&&!auth.authenticated)return send(401,{status:'login_required',message:'请先输入共享访问密码。'});
    if(req.method==='GET'&&url.pathname==='/api/local/settings')return send(200,{stores:await publicConfig(),localOnly:true});
    if(req.method!=='POST'||req.headers.origin!==expectedOrigin||!/^application\/json(?:;|$)/.test(req.headers['content-type']||''))return send(403,{message:'仅支持同源 JSON 请求。'});
    const chunks=[];let length=0;for await(const chunk of req){length+=chunk.length;if(length>65536)return send(413,{message:'请求体过大。'});chunks.push(chunk);}let input;try{input=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return send(400,{message:'JSON 格式无效。'});}if(!input||typeof input!=='object'||Array.isArray(input))return send(400,{message:'请求参数无效。'});

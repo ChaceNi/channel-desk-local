@@ -48,7 +48,7 @@ fi
 nano "$HOME/.config/channel-desk/runtime.config.json"
 ```
 
-填入：
+填入 Shopify 凭据后，运行 `python3 deploy/server/password.py` 设置共享密码。配置包含：
 
 - CHANNEL_DESK_PUBLIC_ORIGIN：正式 HTTPS 根地址，例如 https://sales.example.com。
 - SHOPIFY_CLIENT_ID：现有应用的 Client ID。
@@ -58,15 +58,11 @@ nano "$HOME/.config/channel-desk/runtime.config.json"
 
 文件仅在运行时只读挂载，不会进入镜像、构建参数、GitHub Secret 或容器环境变量。它仍是服务器上的明文文件；服务器管理员可以读取。不要打印它，不要运行会将全部配置上传到日志的调试命令。旧员工访问名单不再使用。
 
-## 配置 Shopify 正式地址
+## 配置共享密码登录
 
-在现有 Channel Desk Read Only 应用中发布正式域名配置：
+新部署向导会隐藏输入共享密码；旧 ECS 上线前按 [PASSWORD-LOGIN.md](PASSWORD-LOGIN.md) 先运行密码设置工具，在现有外部 runtime.config.json 中添加带盐哈希。服务器不再使用 Shopify 员工登录，旧回调不会用于看板访问。两店应用安装和 read_reports、read_orders、read_products 数据读取权限仍需保留。
 
-- App URL：https://sales.example.com/
-- 允许回调 URL：新增 https://sales.example.com/auth/shopify/callback；已移除 localhost:5190 测试回调。
-- 保留 read_reports、read_orders；无需新增写权限。
-
-任一家指定店铺的有效报表员工登录后，均可查看/导出两店数据，这是负责人已选择的范围；后台不逐店继承员工的原有权限。
+知道共享密码的人可以查看和导出两店数据；服务器端不会向访问者公开应用凭据，也不开放网页修改凭据入口。
 
 ## 首次启动或手动更新
 
@@ -84,7 +80,7 @@ python3 deploy/server/manage.py deploy --proxy external
 
 文件不在默认位置时，追加 `--config /绝对路径/runtime.config.json`；更换本地应用端口时追加 `--port 5198`。不要将配置文件拷入源码目录。
 
-脚本会检查文件权限、构建镜像、启动单实例、确认版本和 HTTPS、验证 Shopify 登录方式及匿名报表 401。已有同名但未由脚本管理的容器会拒绝覆盖，需先人工检查。
+脚本会检查文件权限、构建镜像、启动单实例、确认版本和 HTTPS、验证固定密码登录方式及匿名报表 401。已有同名但未由脚本管理的容器会拒绝覆盖，需先人工检查。
 
 首次证书申请需要 DNS 和网络就绪。若公开 HTTPS 检查失败，脚本报告失败，但不会删除已有证书或其他站点；排查 DNS、端口占用和代理配置。不要同时启用两套 80/443 服务。外部 Nginx 日志应按示例记录不含查询参数的 URI，监控和错误日志采集也应脱敏，避免保存 OAuth 授权码。
 
@@ -133,10 +129,10 @@ Actions → Deploy server → Use workflow from 选 main → release_ref 选 mai
 
 ## 验收与已知边界
 
-- 实际完成 Shopify 员工登录、两店切换、合并报表和导出验证。
+- 实际完成共享密码登录、两店切换、合并报表和导出验证。
 - 未登录 /api/dashboard 为 401，/setup 为 403。
 - /api/health 的 release.version 与 release.commit 对应目标版本；无 Git 历史包以校验值识别。
 - 检查应用 5188 仅绑定宿主机回环地址，外网只能走 HTTPS 代理。
-- 本机已验证 Node 生产模式、配置文件边界、发布包、工作流及配置语法。当前开发电脑没有 Docker 守护进程，镜像构建、容器 smoke 和真实服务器的证书/SSH/回滚需推送后在 CI 与目标服务器实际验收。
+- 本机已验证 Node 生产模式、配置文件边界、发布包、工作流及配置语法。当前开发电脑没有 Docker 守护进程，镜像构建、容器 smoke 和真实服务器的证书/SSH/密码登录/回滚需推送后在 CI 与目标服务器实际验收。
 
 官方参考：[Caddy HTTPS](https://caddyserver.com/docs/quick-starts/https)、[Docker Compose](https://docs.docker.com/compose/)、[Docker 多阶段构建](https://docs.docker.com/build/building/multi-stage/)。

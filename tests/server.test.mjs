@@ -25,7 +25,7 @@ test('server deploy preflight rejects insecure configs and never exports the sec
 import importlib.util,tempfile,pathlib,json,os
 spec=importlib.util.spec_from_file_location('deploy_server','deploy/server/manage.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 with tempfile.TemporaryDirectory() as d:
- file=pathlib.Path(d)/'runtime.config.json';data={'CHANNEL_DESK_PUBLIC_ORIGIN':'https://server.example.com','SHOPIFY_CLIENT_ID':'test-id','SHOPIFY_CLIENT_SECRET':'secret-kept-in-file'}
+ file=pathlib.Path(d)/'runtime.config.json';data={'CHANNEL_DESK_PUBLIC_ORIGIN':'https://server.example.com','SHOPIFY_CLIENT_ID':'test-id','SHOPIFY_CLIENT_SECRET':'secret-kept-in-file','CHANNEL_DESK_PASSWORD_ACCESS':{'version':1,'salt':'a'*64,'hash':'b'*128,'revision':'c'*32,'sharingEnabled':True}}
  file.write_text(json.dumps(data));file.chmod(0o644)
  try: module.settings(str(file),5188,'caddy')
  except ValueError: pass

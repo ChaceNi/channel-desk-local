@@ -4,6 +4,8 @@
 
 该流程会用 GitHub 托管 Runner 构建无密钥的发布包，经 SSH 传到服务器，在服务器构建运行镜像并调用现有 manage.py。Shopify Secret 继续留在 /home/deploy/.config/channel-desk/runtime.config.json，不上传 GitHub、不进入镜像。新发布单独保存目录，旧镜像和目录保留供回滚。服务器重启应用会使现有登录会话失效。
 
+首次迁移到密码登录版本前，请先按 [PASSWORD-LOGIN.md](PASSWORD-LOGIN.md) 设置服务器密码哈希，再推送触发部署。Shopify Secret 继续用于数据读取，访问者不再使用 Shopify 账号登录。
+
 ## 先确认 SSH 网络可达
 
 GitHub 托管 Runner 必须能连接 ECS 的 SSH 端口。如果 ECS 安全组的 22 只允许你公司的出口 IP，GitHub Actions 将无法连接。托管 Runner 的出口 IP 不是固定值，不能把你电脑的 IP 当作 Runner IP。
@@ -118,7 +120,7 @@ sudo awk '{print "47.251.7.57 " $1 " " $2}' \
 3. 校验发布包哈希、commit 和无未提交改动标记。
 4. 使用固定 SSH 主机公钥连接 ECS，上传无密钥的 ZIP 到独立目录。
 5. 用现有运行配置构建镜像、切换应用，检查本机与公开 HTTPS 健康、版本以及匿名报表 401。
-6. 成功后更新 /home/deploy/channel-desk/current；不修改独立的 HTTPS 代理和 Shopify 回调。
+6. 成功后更新 /home/deploy/channel-desk/current；不修改独立的 HTTPS 代理，密码哈希与 Shopify 数据凭据继续从服务器配置读取。
 
 无需为每次更新更改版本号；/api/health 的 release.commit 可确认实际部署提交。PR、其他分支以及单独推送标签不会触发此服务器自动发布。运行中的发布不会被新 push 取消；并发发布串行，排队时 GitHub 可能只保留最新待发布任务。
 

@@ -7,7 +7,7 @@ container="channel-desk-ci-$RANDOM"
 cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
 trap cleanup EXIT
 cat > "$tmp/runtime.config.json" <<'JSON'
-{"CHANNEL_DESK_PUBLIC_ORIGIN":"https://ci.example.com","SHOPIFY_CLIENT_ID":"ci-only","SHOPIFY_CLIENT_SECRET":"ci-only"}
+{"CHANNEL_DESK_PUBLIC_ORIGIN":"https://ci.example.com","SHOPIFY_CLIENT_ID":"ci-only","SHOPIFY_CLIENT_SECRET":"ci-only","CHANNEL_DESK_PASSWORD_ACCESS":{"version":1,"salt":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","revision":"cccccccccccccccccccccccccccccccc","sharingEnabled":true}}
 JSON
 # The image's non-root UID must be able to read the host-mounted test file.
 chmod 644 "$tmp/runtime.config.json"
@@ -21,7 +21,7 @@ done
 curl --silent --fail -H 'Host: ci.example.com' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:$port/api/auth/session" > "$tmp/session.json"
 python3 - "$tmp/session.json" <<'PY'
 import json,sys
-session=json.load(open(sys.argv[1]));assert session['authMode']=='shopify' and session['authenticated'] is False
+session=json.load(open(sys.argv[1]));assert session['authMode']=='password' and session['authenticated'] is False
 PY
 status=$(curl --silent -o /dev/null -w '%{http_code}' -H 'Host: ci.example.com' -H 'X-Forwarded-Proto: https' -H 'Origin: https://ci.example.com' -H 'Content-Type: application/json' --data '{}' "http://127.0.0.1:$port/api/dashboard")
 [ "$status" = 401 ]

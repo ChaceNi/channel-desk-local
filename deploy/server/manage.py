@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deploy a local checkout/prebuilt bundle; no credentials enter Git or image builds."""
 import argparse,fcntl,json,os,pathlib,re,stat,subprocess,sys,time,urllib.request,urllib.error,urllib.parse
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 def run(args,**kwargs):return subprocess.run(args,check=True,**kwargs)
 def settings(file,port,proxy):
@@ -12,6 +13,8 @@ def settings(file,port,proxy):
     except Exception:raise ValueError('Config is not valid JSON') from None
     keys=['CHANNEL_DESK_PUBLIC_ORIGIN','SHOPIFY_CLIENT_ID','SHOPIFY_CLIENT_SECRET']
     if not isinstance(config,dict) or any(not isinstance(config.get(k),str) or not config[k] or 'REPLACE_' in config[k] for k in keys):raise ValueError('Missing server configuration fields')
+    from password import validate_record
+    validate_record(config.get('CHANNEL_DESK_PASSWORD_ACCESS'))
     url=urllib.parse.urlsplit(config[keys[0]])
     if url.scheme!='https' or not url.hostname or url.username or url.password or url.path not in ['', '/'] or url.query or url.fragment or url.port not in [None,443]:raise ValueError('Public origin must be an HTTPS hostname on port 443')
     if not re.fullmatch(r'[a-zA-Z0-9.-]+',url.hostname) or not 1024<=port<=65535:raise ValueError('Invalid hostname or local app port')
@@ -35,7 +38,7 @@ def verify(record):
         time.sleep(2)
     headers={'Host':record['domain'],'X-Forwarded-Proto':'https'}
     session=request('http://127.0.0.1:'+str(record['port'])+'/api/auth/session',headers=headers)
-    if session.get('authMode')!='shopify' or session.get('authenticated') is not False:raise ValueError('App authentication gate failed')
+    if session.get('authMode')!='password' or session.get('authenticated') is not False:raise ValueError('App authentication gate failed')
     for attempt in range(18):
         try:
             public=request(record['origin']+'/api/health')
@@ -44,7 +47,7 @@ def verify(record):
         if attempt==17:raise ValueError('Public HTTPS/revision check failed; check DNS, certificate and reverse proxy')
         time.sleep(3)
     public_session=request(record['origin']+'/api/auth/session')
-    if public_session.get('authMode')!='shopify' or public_session.get('authenticated') is not False:raise ValueError('Public Shopify login mode check failed')
+    if public_session.get('authMode')!='password' or public_session.get('authenticated') is not False:raise ValueError('Public password login mode check failed')
     try:
         request(record['origin']+'/api/dashboard',data=b'{}',headers={'Origin':record['origin'],'Content-Type':'application/json'},method='POST')
         raise ValueError('Unauthenticated report API was not denied')

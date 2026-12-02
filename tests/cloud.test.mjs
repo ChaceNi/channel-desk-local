@@ -1,42 +1,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
-import {cloudSettings,validHmac,createCloudAccess} from '../server/cloud.mjs';
-const secret='test-only-client-secret',shopId='65380483281',domain='lakeside-asc.myshopify.com';
-const environment={CHANNEL_DESK_PUBLIC_ORIGIN:'https://dashboard.example.com',SHOPIFY_CLIENT_ID:'test-client-id',SHOPIFY_CLIENT_SECRET:secret};
-const sign=p=>{p.set('hmac',createHmac('sha256',secret).update([...p].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>`${k}=${v}`).join('&')).digest('hex'));return p;};
-const response=()=>({status:0,headers:{},writeHead(status,headers={}){this.status=status;this.headers=headers;},end(){}});
-const req=(cookie='')=>({method:'GET',headers:{cookie}});
-function fixture(options={}){
- let time=1000000,revoked=false,grants=0;
- const id=options.shopId||shopId,authDomain=id===shopId?domain:'et7vgr-3p.myshopify.com';
- const access=createCloudAccess({now:()=>time,load:()=>cloudSettings({...environment,CHANNEL_DESK_ALLOWED_USERS:'[]'}),transport:async(url)=>{
-  assert.equal(new URL(url).hostname,authDomain);
-  if(url.endsWith('access_token')){grants++;return {access_token:'online-test-token',...(options.noUser?{}:{associated_user:{id:options.userId??42}}),associated_user_scope:options.scopes??'read_reports,read_orders',expires_in:options.expires??3600};}
-  if(revoked)throw Error('revoked');return {data:{shop:{id:'gid://shopify/Shop/'+(options.identityId||id)}}};
- }});
- return {access,id,authDomain,advance:()=>time+=3600001,revoke:()=>revoked=true,grants:()=>grants};
-}
-async function start(f){const res=response();await f.access.route(req(),res,new URL('https://dashboard.example.com/auth/shopify/start?storeId='+f.id));assert.equal(res.status,302);assert.match(res.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Lax/);assert.equal(new URL(res.headers.Location).searchParams.get('grant_options[]'),'per-user');const state=new URL(res.headers.Location).searchParams.get('state');return {state,cookie:res.headers['Set-Cookie'].split(';')[0]};}
-function callback(state,shop=domain){return new URL('https://dashboard.example.com/auth/shopify/callback?'+sign(new URLSearchParams({shop,state,timestamp:'1000',code:'test-code'})));}
-async function login(f){const s=await start(f),res=response();await f.access.route(req(s.cookie),res,callback(s.state,f.authDomain));assert.equal(res.status,303);assert.match(res.headers['Set-Cookie'][0],/Secure; SameSite=Strict/);return res.headers['Set-Cookie'][0].split(';')[0];}
-test('cloud configuration requires HTTPS and real credentials, with no employee-list requirement',()=>{
- assert.throws(()=>cloudSettings({...environment,CHANNEL_DESK_PUBLIC_ORIGIN:'http://dashboard.example.com'}));
- assert.throws(()=>cloudSettings({...environment,SHOPIFY_CLIENT_SECRET:'@Microsoft.KeyVault(unresolved)'}));
+import {scryptSync} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {cloudSettings,validatePasswordAccess,createCloudPasswordAccess} from '../server/cloud.mjs';
+const password='test-only-cloud-password';
+const record=()=>({version:1,salt:'a'.repeat(64),hash:scryptSync(password,'a'.repeat(64),64).toString('hex'),revision:'b'.repeat(32),sharingEnabled:true});
+const environment={CHANNEL_DESK_PUBLIC_ORIGIN:'https://dashboard.example.com',SHOPIFY_CLIENT_ID:'test-id',SHOPIFY_CLIENT_SECRET:'test-secret'};
+const req=(cookie='')=>({headers:{cookie},socket:{remoteAddress:'127.0.0.1'}});
+test('cloud settings retain server credentials and password login fails closed without a valid hash',()=>{
  assert.equal(cloudSettings(environment).origin,'https://dashboard.example.com');
- assert.ok(!('allowlist' in cloudSettings({...environment,CHANNEL_DESK_ALLOWED_USERS:'invalid-old-configuration'})));
+ assert.throws(()=>cloudSettings({...environment,CHANNEL_DESK_PUBLIC_ORIGIN:'http://dashboard.example.com'}));
+ assert.throws(()=>createCloudPasswordAccess({load:()=>cloudSettings(environment)}),/password.py/);
+ for(const bad of [null,{}, {...record(),sharingEnabled:false},{...record(),hash:'plaintext'}])assert.throws(()=>validatePasswordAccess(bad));
 });
-test('HMAC rejects tampering and duplicate query keys',()=>{const p=sign(new URLSearchParams({state:'abc',shop:domain}));assert.equal(validHmac(p,secret),true);p.append('shop',domain);assert.equal(validHmac(p,secret),false);p.delete('shop');assert.equal(validHmac(p,secret),false);});
-test('OAuth is browser/shop bound, single use, and rejects unsigned requests before token exchange',async()=>{const f=fixture(),s=await start(f);await assert.rejects(f.access.route(req(),response(),callback(s.state)));assert.equal(f.grants(),0);await assert.rejects(f.access.route(req(s.cookie),response(),callback(s.state)));const s2=await start(f),url=callback(s2.state);url.searchParams.set('shop','attacker.myshopify.com');await assert.rejects(f.access.route(req(s2.cookie),response(),url));assert.equal(f.grants(),0);await assert.rejects(f.access.route(req(),response(),new URL('https://dashboard.example.com/auth/shopify/start?storeId=unknown')));});
-test('verified reporting staff in either fixed store can log in despite absent or empty legacy lists',async()=>{
- for(const id of [shopId,'66814050502']){const f=fixture({shopId:id,userId:98765}),cookie=await login(f),state=await f.access.state(req(cookie));assert.equal(state.authenticated,true);assert.equal(state.accessPolicy,'reporting_staff_any_store');assert.deepEqual(state.user,{shopId:id,userId:'98765'});assert.equal(state.canManageSettings,false);}
+test('production password login never grants settings access; rotation, expiry and logout invalidate sessions',async()=>{
+ let value=record(),time=1000;
+ const access=createCloudPasswordAccess({load:()=>({passwordAccess:value}),now:()=>time});
+ assert.equal((await access.state(req('__Host-channel_session=old-shopify-session'))).authenticated,false);
+ assert.equal((await access.login(req(),'wrong-password')).status,401);
+ const login=await access.login(req(),password);assert.equal(login.status,200);
+ assert.match(login.cookie,/^__Host-channel_password=.*Secure/);
+ const cookie=login.cookie.split(';')[0],state=await access.state(req(cookie));
+ assert.equal(state.authenticated,true);assert.equal(state.canManageSettings,false);
+ assert.equal(state.deployment,'production');assert.equal(state.authMode,'password');
+ assert.ok(!JSON.stringify(state).includes(value.hash));
+ value={...value,revision:'c'.repeat(32)};
+ assert.equal((await access.state(req(cookie))).authenticated,false);
+ const second=await access.login(req(),password);time+=8*3600*1000+1;
+ assert.equal((await access.state(req(second.cookie.split(';')[0]))).authenticated,false);
+ const third=await access.login(req(),password),thirdReq=req(third.cookie.split(';')[0]);
+ assert.match(access.logout(thirdReq),/Secure/);
+ assert.equal((await access.state(thirdReq)).authenticated,false);
 });
-test('customer-like identities, missing report scope and invalid online tokens cannot establish sessions',async()=>{
- for(const options of [{noUser:true},{userId:0},{scopes:'read_orders'},{expires:0}])await assert.rejects(login(fixture(options)),/有效的 Shopify 员工及报表读取权限/);
- const f=fixture();assert.equal((await f.access.state(req('__Host-channel_session=forged'))).authenticated,false);
+test('Python provisioning generates a salted password hash compatible with Node scrypt',()=>{
+ const code=String.raw`import importlib.util,json
+spec=importlib.util.spec_from_file_location('password','deploy/server/password.py')
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+value=m.password_record('test-only-python-password')
+m.validate_record(value)
+print(json.dumps(value))`;
+ const value=JSON.parse(execFileSync('python3',['-c',code],{encoding:'utf8'}));
+ assert.equal(scryptSync('test-only-python-password',value.salt,64).toString('hex'),value.hash);
+ assert.ok(!JSON.stringify(value).includes('test-only-python-password'));
 });
-test('staff sessions never expose tokens or manage settings; logout, expiry and Shopify revocation terminate access',async()=>{for(const action of ['logout','expire','revoke']){const f=fixture(),cookie=await login(f);const current=await f.access.state(req(cookie));assert.equal(current.authenticated,true);assert.equal(current.canManageSettings,false);assert.ok(!JSON.stringify(current).includes('online-test-token'));if(action==='logout')f.access.logout(req(cookie));if(action==='expire')f.advance();if(action==='revoke')f.revoke();assert.equal((await f.access.state(req(cookie))).authenticated,false);}});
-test('LTD OAuth uses its exact observed authorization domain and still verifies immutable shop ID',async()=>{
- const good=fixture({shopId:'66814050502'});assert.equal((await good.access.state(req(await login(good)))).authenticated,true);
- await assert.rejects(login(fixture({shopId:'66814050502',identityId:shopId})),/店铺身份不符/);
+test('password migration preserves Shopify credentials and uses an atomic private config file',()=>{
+ const code=String.raw`import importlib.util,json,tempfile,pathlib,sys,os,stat
+spec=importlib.util.spec_from_file_location('password','deploy/server/password.py')
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+if os.getuid()==0:sys.exit(0)
+with tempfile.TemporaryDirectory() as d:
+ p=pathlib.Path(d)/'runtime.config.json'
+ original={'CHANNEL_DESK_PUBLIC_ORIGIN':'https://test.example.com','SHOPIFY_CLIENT_ID':'test-id','SHOPIFY_CLIENT_SECRET':'test-secret'}
+ p.write_text(json.dumps(original));p.chmod(0o600)
+ m.prompt_record=lambda:m.password_record('test-only-migration-password')
+ sys.argv=['password.py','--config',str(p)]
+ m.main();result=json.loads(p.read_text())
+ for key,value in original.items():assert result[key]==value
+ assert stat.S_IMODE(p.stat().st_mode)==0o600
+ assert 'test-only-migration-password' not in p.read_text()
+ first=result['CHANNEL_DESK_PASSWORD_ACCESS']['revision']
+ m.main();assert json.loads(p.read_text())['CHANNEL_DESK_PASSWORD_ACCESS']['revision']!=first
+ assert not list(pathlib.Path(d).glob('.password-*'))`;
+ assert.doesNotThrow(()=>execFileSync('python3',['-c',code],{stdio:'pipe'}));
 });

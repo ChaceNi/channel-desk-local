@@ -38,7 +38,7 @@ def main():
             if file.is_file() and file.suffix in {'.mjs','.ts','.tsx','.css','.json','.md','.py','.js','.sh'}:
                 if file.name=='report-route.js' or (file.parent.name=='lib' and file.suffix=='.js'): continue
                 source[str(file.relative_to(ROOT))]=safe_bytes(file)
-    server_support=['deploy/server/setup.py','deploy/server/manage.py','deploy/server/smoke-container.sh','deploy/server/Caddyfile','deploy/server/Dockerfile.runtime','deploy/server/nginx.conf.example','deploy/server/runtime.config.example.json']
+    server_support=['deploy/server/password.py','deploy/server/setup.py','deploy/server/manage.py','deploy/server/smoke-container.sh','deploy/server/Caddyfile','deploy/server/Dockerfile.runtime','deploy/server/nginx.conf.example','deploy/server/runtime.config.example.json']
     for name in server_support:source[name]=safe_bytes(ROOT/name)
     for file in sorted((ROOT/'.github/workflows').glob('*.yml')):
         source[str(file.relative_to(ROOT))]=safe_bytes(file)

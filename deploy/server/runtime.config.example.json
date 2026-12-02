@@ -1,5 +1,8 @@
 {
   "CHANNEL_DESK_PUBLIC_ORIGIN": "https://sales.example.com",
   "SHOPIFY_CLIENT_ID": "REPLACE_WITH_APP_CLIENT_ID",
-  "SHOPIFY_CLIENT_SECRET": "REPLACE_WITH_APP_CLIENT_SECRET"
+  "SHOPIFY_CLIENT_SECRET": "REPLACE_WITH_APP_CLIENT_SECRET",
+  "CHANNEL_DESK_PASSWORD_ACCESS": {
+    "info": "Run python3 deploy/server/password.py on the server to replace this with a salted password hash."
+  }
 }

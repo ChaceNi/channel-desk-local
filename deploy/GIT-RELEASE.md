@@ -40,4 +40,6 @@ git push origin v1.2.2
 
 服务器执行 `python3 deploy/server/manage.py rollback` 回到上一镜像，或发布已验证的历史标签。保留旧镜像、发布目录和管理状态；回滚不回退运行密钥，重启后用户需重新登录。
 
-检查 `/api/health` 的 release.version 与 release.commit，并实际完成 Shopify 登录、双店报表与导出验收。无 Git 历史的源码包 commit 为 null，使用产物校验值识别版本。自动检查不代替目标服务器实际验收。
+检查 `/api/health` 的 release.version 与 release.commit，并实际完成共享密码登录、双店报表与导出验收。无 Git 历史的源码包 commit 为 null，使用产物校验值识别版本。自动检查不代替目标服务器实际验收。
+
+服务器固定密码登录迁移前，先按 [PASSWORD-LOGIN.md](PASSWORD-LOGIN.md) 设置服务器密码哈希，再发布新版本；无需员工 OAuth 回调。

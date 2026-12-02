@@ -47,7 +47,7 @@ def main():
     from manage import settings
     file=pathlib.Path(args.config).absolute()
     print('Channel Desk 部署向导：密钥只保存在本服务器，不写入仓库或镜像。')
-    print('任一家指定店铺的报表员工登录后，都可以查看和导出两店数据。')
+    print('持有共享密码的同事可以查看和导出两店数据；不使用 Shopify 账号登录。')
     choice=input('HTTPS 入口：1 新站点/Caddy自动证书；2 已有Nginx/HTTPS [1] ').strip() or '1'
     if choice not in ['1','2']:raise SetupError('请选择 1 或 2。')
     proxy='caddy' if choice=='1' else 'external'
@@ -56,16 +56,14 @@ def main():
     port=int(port_text)
     if file.exists() or file.is_symlink():
         try:record=settings(str(file),port,proxy)
-        except ValueError:raise SetupError('已有配置未通过检查：请确认文件权限、持有者和 HTTPS 地址。') from None
+        except ValueError:raise SetupError('已有配置未通过检查：请确认文件权限、持有者和 HTTPS 地址；旧配置请先运行 python3 deploy/server/password.py 设置密码。') from None
         origin=record['origin']
         print('发现已有私有配置，将原样复用，不显示或覆盖 Secret。')
         config=None
     else:
         origin=public_origin(input('正式域名（如 sales.example.com）：'))
         config={'CHANNEL_DESK_PUBLIC_ORIGIN':origin}
-    print('请在 Shopify 应用中新增允许回调：'+origin+'/auth/shopify/callback')
-    print('应用首页可设为：'+origin+'/')
-    if not confirmed('是否已登记上述 Shopify 回调？'):print('已停止；请完成回调登记后重新运行。');return
+    print('网站采用共享密码登录，无需登记 Shopify 员工登录回调。')
     requirement='域名已解析到本服务器，80/443 已开放且没有其他服务占用' if proxy=='caddy' else '已有 HTTPS 代理已配置到本机端口 '+str(port)
     if not confirmed('请确认：'+requirement):print('已停止；请完成域名/HTTPS 准备后重新运行。');return
     if config is not None:
@@ -75,7 +73,8 @@ def main():
             try:secret=getpass.getpass('Shopify Client Secret（隐藏输入）：').strip()
             except getpass.GetPassWarning:raise SetupError('终端无法安全隐藏输入，请使用交互式 SSH 终端重试。') from None
         if not client_id or not secret or any('REPLACE_' in v for v in [client_id,secret]):raise SetupError('必须填写真实的应用凭据。')
-        config.update(SHOPIFY_CLIENT_ID=client_id,SHOPIFY_CLIENT_SECRET=secret)
+        from password import prompt_record
+        config.update(SHOPIFY_CLIENT_ID=client_id,SHOPIFY_CLIENT_SECRET=secret,CHANNEL_DESK_PASSWORD_ACCESS=prompt_record())
     if not confirmed('现在构建并启动此站点？这会使用网站端口并使已有登录会话失效。'):
         print('已取消，没有写入新的密钥配置或启动服务。');return
     if config is not None:
